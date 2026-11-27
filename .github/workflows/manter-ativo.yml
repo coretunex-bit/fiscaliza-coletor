@@ -1,0 +1,22 @@
+name: Manter coleta ativa
+on:
+  schedule:
+    - cron: "41 9 1 * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  manter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Registrar atividade mensal (evita o GitHub pausar o agendamento após 60 dias)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .ultima-verificacao
+          git add .ultima-verificacao
+          git commit -m "Atividade mensal automática" || exit 0
+          git push
