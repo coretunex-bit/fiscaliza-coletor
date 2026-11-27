@@ -1,0 +1,50 @@
+name: Coleta de dados oficiais
+on:
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: coleta
+  cancel-in-progress: false
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 2491e92c411be00c85a09cfdb2130065
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Baixar o coletor do site
+        run: |
+          mkdir -p coletor
+          curl -fsSL https://fiscalizacongresso.com.br/coletor/coletar.mjs -o coletor/coletar.mjs
+          printf 'name = "coleta"\ncompatibility_date = "2025-09-01"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "fiscaliza"\ndatabase_id = "78ff7c1a-f583-4623-9956-1caf14b2ffa4"\n' > wrangler.toml
+      - name: Restaurar cache
+        uses: actions/cache/restore@v4
+        with:
+          path: coletor/cache
+          key: coleta-${{ github.run_id }}
+          restore-keys: coleta-
+      - name: Coletar (Câmara, TSE, CGU, SIOP)
+        run: node --max-old-space-size=6144 coletor/coletar.mjs
+      - name: Enviar ao banco D1
+        run: |
+          for f in coletor/saida/carga-*.sql; do
+            echo "Enviando $f"
+            npx --yes wrangler@4 d1 execute fiscaliza --remote --yes --file="$f"
+          done
+          node coletor/coletar.mjs --confirmar
+      - name: Salvar cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: coletor/cache
+          key: coleta-${{ github.run_id }}
+      - name: Relatório
+        if: always()
+        run: cat coletor/relatorio.txt || true
