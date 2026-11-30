@@ -39,3 +39,4 @@ jobs:
         run: node coletor/notificar.mjs
       - name: Gravar retratos e limpezas
         run: npx wrangler@4 d1 execute fiscaliza --remote --yes --file=coletor/saida-notificar/notificar.sql
+        if: hashFiles('coletor/saida-notificar/notificar.sql') != ''
