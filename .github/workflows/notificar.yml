@@ -1,0 +1,41 @@
+name: Avisos de deputados seguidos
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '37 23 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: notificar
+  cancel-in-progress: false
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 2491e92c411be00c85a09cfdb2130065
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Baixar notificador
+        run: |
+          mkdir -p coletor
+          curl -fsS "https://fiscalizacongresso.com.br/coletor/notificar.mjs?t=$(date +%s)" -o coletor/notificar.mjs
+      - name: Configurar D1
+        run: |
+          cat > wrangler.toml <<'EOF'
+          name = "fiscaliza-notificar"
+          compatibility_date = "2025-01-01"
+          [[d1_databases]]
+          binding = "DB"
+          database_name = "fiscaliza"
+          database_id = "78ff7c1a-f583-4623-9956-1caf14b2ffa4"
+          EOF
+      - name: Instalar web-push
+        run: npm i --no-save --no-audit --no-fund web-push
+      - name: Enviar avisos
+        run: node coletor/notificar.mjs
+      - name: Gravar retratos e limpezas
+        run: npx wrangler@4 d1 execute fiscaliza --remote --yes --file=coletor/saida-notificar/notificar.sql
