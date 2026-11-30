@@ -1,7 +1,7 @@
 name: Coleta de dados oficiais
 on:
   schedule:
-    - cron: "17 7 * * 1"
+    - cron: "17 19 * * *"
   workflow_dispatch:
 permissions:
   contents: read
