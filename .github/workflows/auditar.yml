@@ -4,6 +4,8 @@ on:
     workflows: ["Coleta de dados oficiais"]
     types: [completed]
   workflow_dispatch:
+  schedule:
+    - cron: "47 22 * * *"
 permissions:
   contents: read
   actions: write
