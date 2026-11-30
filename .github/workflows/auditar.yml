@@ -1,0 +1,45 @@
+name: Auditoria dos dados
+on:
+  workflow_run:
+    workflows: ["Coleta de dados oficiais"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: auditoria
+  cancel-in-progress: false
+jobs:
+  auditar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 2491e92c411be00c85a09cfdb2130065
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Baixar o auditor do site
+        run: |
+          mkdir -p coletor
+          curl -fsSL https://fiscalizacongresso.com.br/coletor/auditar.mjs -o coletor/auditar.mjs
+          printf 'name = "auditoria"\ncompatibility_date = "2025-09-01"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "fiscaliza"\ndatabase_id = "78ff7c1a-f583-4623-9956-1caf14b2ffa4"\n' > wrangler.toml
+      - name: Auditar (agentes de dados, coerencia, fontes e calendario)
+        run: node coletor/auditar.mjs
+      - name: Gravar ocorrencias no banco D1
+        run: npx --yes wrangler@4 d1 execute fiscaliza --remote --yes --file=coletor/saida-auditoria/auditoria.sql
+      - name: Corretor, pedir nova coleta nas fontes oficiais
+        run: |
+          if [ "$(cat coletor/saida-auditoria/recoletar.txt)" = "1" ]; then
+            echo "Divergencia recoletavel encontrada: disparando coleta"
+            gh workflow run coletar.yml --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Nenhuma recoleta necessaria"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Relatorio
+        if: always()
+        run: cat coletor/relatorio-auditoria.txt || true
