@@ -11,32 +11,39 @@ concurrency:
 jobs:
   avisar:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 2491e92c411be00c85a09cfdb2130065
+      SHA_NOTIFICADOR: c6da871a84303401969b78d9f7b4df15aa5b7494aef821170fc24e2eb7877192
     steps:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Baixar notificador
+      - name: Baixar notificador e conferir assinatura
         run: |
           mkdir -p coletor
           curl -fsS "https://fiscalizacongresso.com.br/coletor/notificar.mjs?t=$(date +%s)" -o coletor/notificar.mjs
+          echo "$SHA_NOTIFICADOR  coletor/notificar.mjs" | sha256sum -c -
       - name: Configurar D1
         run: |
-          cat > wrangler.toml <<'EOF'
+          cat > wrangler.toml <<'EOT'
           name = "fiscaliza-notificar"
           compatibility_date = "2025-01-01"
           [[d1_databases]]
           binding = "DB"
           database_name = "fiscaliza"
           database_id = "78ff7c1a-f583-4623-9956-1caf14b2ffa4"
-          EOF
-      - name: Instalar web-push
-        run: npm i --no-save --no-audit --no-fund web-push
-      - name: Enviar avisos
-        run: node coletor/notificar.mjs
+          EOT
+      - name: Instalar web-push (versao fixa, sem scripts de instalacao)
+        run: npm i --no-save --no-audit --no-fund --ignore-scripts web-push@3.6.7
+      - name: Ler seguidores no D1 (unico passo de leitura com token)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node coletor/notificar.mjs ler
+      - name: Enviar avisos (sem token da Cloudflare)
+        run: node coletor/notificar.mjs enviar
       - name: Gravar retratos e limpezas
-        run: npx wrangler@4 d1 execute fiscaliza --remote --yes --file=coletor/saida-notificar/notificar.sql
-        if: hashFiles('coletor/saida-notificar/notificar.sql') != ''
+        if: always() && hashFiles('coletor/saida-notificar/notificar.sql') != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx wrangler@4.170.0 d1 execute fiscaliza --remote --yes --file=coletor/saida-notificar/notificar.sql
