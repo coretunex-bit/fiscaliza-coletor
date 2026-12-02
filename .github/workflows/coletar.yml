@@ -13,7 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 2491e92c411be00c85a09cfdb2130065
     steps:
       - uses: actions/setup-node@v4
@@ -33,12 +32,15 @@ jobs:
       - name: Coletar (Câmara, TSE, CGU, SIOP)
         run: node --max-old-space-size=6144 coletor/coletar.mjs
       - name: Enviar ao banco D1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           for f in coletor/saida/carga-*.sql; do
             echo "Enviando $f"
-            npx --yes wrangler@4 d1 execute fiscaliza --remote --yes --file="$f"
+            npx --yes wrangler@4.170.0 d1 execute fiscaliza --remote --yes --file="$f"
           done
-          node coletor/coletar.mjs --confirmar
+      - name: Confirmar coleta
+        run: node coletor/coletar.mjs --confirmar
       - name: Salvar cache
         if: always()
         uses: actions/cache/save@v4
