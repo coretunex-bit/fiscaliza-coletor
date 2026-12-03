@@ -46,3 +46,9 @@ jobs:
       - name: Relatorio
         if: always()
         run: cat coletor/relatorio-auditoria.txt || true
+      - name: Alertar por e-mail se a recoleta nao resolveu
+        run: |
+          if [ "$(cat coletor/saida-auditoria/alerta.txt 2>/dev/null)" = "1" ]; then
+            echo "ALERTA: ha ocorrencia que a recoleta automatica nao resolveu. Veja o painel do site."
+            exit 1
+          fi
